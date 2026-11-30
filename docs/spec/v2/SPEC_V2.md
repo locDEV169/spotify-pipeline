@@ -104,7 +104,7 @@ Keep the v1 batch medallion pipeline, and add **reliable weekly orchestration**:
    - OS cron is **not** the v2 happy path.
    - Prefect is out of scope.
 6. **Secrets:** `.env` locally / injected into Airflow worker env; never commit. Secret-store product still TBD.
-7. **BI:** still deferred.
+7. **BI:** Metabase/FastAPI still deferred; the Flask API over Gold is the serving layer for the dashboard FE (public deploy pending).
 8. **Spotify app mode:** single-ID MVP (unchanged).
 9. **Scope country:** Global first; catch-up MVP = **global only** (Phase 0 Q10).
 10. **Airflow packaging:** Docker Compose or separate env (**Q11**). Airflow package version pin = implementer choice — **Recommendation only:** pin a current Airflow 2.x in the Airflow image/compose file, not in default app deps.
@@ -148,7 +148,7 @@ flowchart LR
   GLDVW["Gold music.gold_*\n3 SQL VIEWs"]
   GOLD["Task 3: build_gold\n(DB-only, no soft_fail)"]
   OPS["Ops §19b (best-effort)\nmusic.pipeline_runs +\nops_pipeline_health"]
-  FLASK["Local Flask API\n/api/health, /api/charts\n(READ ONLY Silver)"]
+  FLASK["Flask API\n/api/health, /api/charts\n/api/coverage|movers|mood|mood/history\n(READ ONLY Silver + Gold)"]
   BI["Public BI / FastAPI\n(BACKLOG §19a)"]
 
   ORCH --> BRONZE
@@ -201,7 +201,7 @@ Reuse as implemented. Highlights:
 | C14 | CLI / `run` | **Bronze-only** entrypoint + local tools; **not** weekly orchestrator |
 | C17 **(new)** | Airflow DAG `spotify_weekly` | Schedule (stage 2), retries, catch-up, task wiring |
 | C18 **(new, §19b)** | Ops observability (`pipeline/ops.py`) | Best-effort `music.pipeline_runs` writer + `music.ops_pipeline_health` view (DAG-only; no gate) |
-| C19 **(local API)** | Flask Dashboard API (`api/`, `silver/dashboard.py`) | Loopback `READ ONLY` endpoints `/api/health`, `/api/charts` over Silver (installed in local `.venv`; excluded from Airflow image) |
+| C19 **(API; public deploy pending)** | Flask Dashboard API (`api/`, `silver/dashboard.py`, `gold/dashboard.py`) | `READ ONLY` endpoints `/api/health`, `/api/charts` (Silver) and `/api/coverage`, `/api/movers`, `/api/mood`, `/api/mood/history` (Gold); runs loopback until the public host is chosen (30/11: API will be public → needs `api_reader` read-only role, CORS/rate limit/WSGI, ToS review; excluded from Airflow image) |
 
 ### As-built layout
 
@@ -494,7 +494,7 @@ Replaces v1 "popularity vs features" (`track_popularity` is NULL on Dev Mode; th
 
 - **View `music.gold_rank_features`** — raw (rank, feature) pairs: `chart_date, chart_type, country, track_id, track_name, rank` + 9 numeric features (`acousticness … valence`, `loudness`, `tempo`). Same join and `features_found IS TRUE` filter as `gold_mood_segments` (different columns). Pure SQL, no statistics, no new task; `build_gold` is unchanged.
 - **Caveats for readers:** per-week grain only (do not pool weeks: the same track repeats). Only ~32–33 rows per week and the top ranks (1–6) have no features, so any correlation is weak evidence (n≈33 needs |ρ|≈0.35 for 5% significance; valence Spearman was −0.30 / −0.39 for 12/11 and 19/11). Rank every column before a Spearman (`rank() OVER`), and exclude NULLs.
-- Applied with `scripts/ddl/apply_music_ddl.py`; not consumed by the Flask API (which reads Silver).
+- Applied with `scripts/ddl/apply_music_ddl.py`; the Flask API reads Silver + Gold (not the Ops objects).
 
 ---
 
@@ -507,6 +507,7 @@ Replaces v1 "popularity vs features" (`track_popularity` is NULL on Dev Mode; th
 | 2026-11-26 | Phase 4 green; Phase 5 schedule on (Mon 09:00 Asia/Bangkok). **Q8a locked** (Thursday before `data_interval_end`). **Catch-up delivery clarified:** `public/v0` is live-only, so ~8 weeks accumulate forward (Q3/Q10 unchanged). Added Backlog section for v2.0-diagram ideas outside v2 scope; split as-built diagram into `music-pipeline-v2.1.drawio` while keeping 19/11 `v2.0` untouched. |
 | 2026-11-26 | **Ops addendum (§19b):** `music.pipeline_runs` + `music.ops_pipeline_health`, best-effort, lineage via `summary`; `dq_results`/DQ gate stay in Backlog. Airflow image installs the app without `flask` (API-only dependency conflicts with Airflow constraints). |
 | 2026-11-27 | Synced `SPEC_V2.md` status/diagrams/Q7-stage2 with Phase 4–5 + Ops §19b + local Flask API; redrew `music-pipeline-v2.1.drawio` so Silver/Gold/Ops/API arrows match as-built behavior (no shortcut arrows to Silver, no active arrows through BACKLOG DQ gate/FastAPI); updated main [`SPEC.md`](../SPEC.md). |
+| 2026-11-30 | **Gold served:** `gold_movers` keeps new/re-entry rows + raw `entry_status`; `build_gold` ops summary gains `entry_status_counts` (`movers_count` meaning unchanged); `analytics/*` + `run --report` (stale warning); Flask Gold routes; mood history computed on read; cutover 0.5 locked. Public API decided (deploy pending: `api_reader` role pulled out of §19a "3 roles"; rest of §19a stays backlog). Coverage 80/50 rule recorded, not implemented (would need a non-failing WARN channel; FAILED fits Q6). |
 
 ---
 

@@ -60,7 +60,7 @@ They remain **documented fallbacks** (research §2, §4, §6 v1) if Charts `auth
    - **Out:** Prefect; OS cron as happy path.  
    - *Historical v1 text (superseded):* “CLI (+ optional OS cron); No Airflow/Prefect yet.”
 6. **Secrets:** `.env` locally (and injected via `env_file` into the Airflow container); never commit. Secret-store product TBD ⚠️.
-7. **BI / Serving:** Public BI dashboard remains deferred ⚠️; Gold summary prints via `build-gold` CLI, and a local loopback Flask API (`spotify_pipeline.api`: `/api/health`, `/api/charts`) serves read-only Silver chart/track/artist data for local dashboard development.
+7. **BI / Serving (decided 30/11/2026):** Gold is the layer the Flask Backend API (`spotify_pipeline.api`) exposes to the dashboard FE: `/api/health`, `/api/charts` (Silver) and Gold `/api/coverage`, `/api/movers`, `/api/mood`, `/api/mood/history`. The API is intended to be **public** (FE calls it from outside); until it is deployed it runs loopback. Public deploy is **pending** (read-only `api_reader` role, CORS/rate limit/WSGI host, ToS review; shared data limited to chart ranks + derived mood labels, no raw audio features). Gold summary also prints via `build-gold` and `run --report`. Metabase/FastAPI/Streamlit stay deferred ⚠️.
 8. **Spotify app mode (locked 18/11/2026, Q-D=2):** MVP = **single-ID only** — `GET /v1/tracks/{id}` and `GET /v1/artists/{id}`. Batch `?ids=` (≤50) is **deferred** until Client ID probe (checklist F5); not required for Stage 4 / Bronze complete.
 9. **Scope country:** Global first; multi-country later.
 
@@ -258,7 +258,7 @@ flowchart LR
   GLDV["Gold music.gold_*\ngold_feature_coverage\ngold_movers\ngold_mood_segments"]
   GLDB["build_gold (DB-only)\ncoverage + movers + mood +\npopularity skip-safe\n(SCD2 deferred)"]
   OPS["Ops §19b (best-effort)\nmusic.pipeline_runs +\nmusic.ops_pipeline_health"]
-  FLASK["Local Flask API\n/api/health, /api/charts\n(READ ONLY Silver)"]
+  FLASK["Flask API\n/api/health, /api/charts\n/api/coverage|movers|mood|mood/history\n(READ ONLY Silver + Gold)"]
   C12["C12 backfill-features\n(out of DAG · stub)"]
   BI["Public BI ⚠️ BACKLOG"]
 
@@ -318,7 +318,7 @@ flowchart LR
 | C16 | Tests | `tests/` | Offline `pytest` suite (133 tests: models, Bronze, Silver, Gold, Ops, DDL, Flask API) | C1–C19 |
 | C17 | Airflow DAG | `dags/spotify_weekly.py` | **Implemented:** weekly `bronze >> build_silver >> build_gold`, Mon 09:00 `Asia/Bangkok`, retries, Q8a | C7–C11, C14, C18 |
 | C18 | Ops observability | `pipeline/ops.py` + `music_schema.sql` | **Implemented (§19b):** best-effort `music.pipeline_runs` + `music.ops_pipeline_health` (DAG-only; no gate) | C7, C10, C11 |
-| C19 | Local Dashboard API | `api/` + `pipeline/silver/dashboard.py` | **Implemented:** loopback Flask `READ ONLY` `/api/health` & `/api/charts` over Silver | C10 |
+| C19 | Dashboard API | `api/` + `pipeline/silver/dashboard.py` + `pipeline/gold/dashboard.py` | **Implemented (local):** Flask `READ ONLY` `/api/health`, `/api/charts` (Silver) and Gold `/api/coverage`, `/api/movers`, `/api/mood`, `/api/mood/history`; JSON errors, security headers, `Cache-Control`+ETag. **Public deploy pending** (`api_reader` role, CORS, rate limit, WSGI host, ToS) | C10, C11 |
 
 ---
 
@@ -386,7 +386,7 @@ Authoritative DDL: [`docs/sql/init/music_schema.sql`](../sql/init/music_schema.s
 | Object | Type | Purpose |
 |--------|------|---------|
 | `music.gold_feature_coverage` | `VIEW` | `fact_chart LEFT JOIN dim_track`: `chart_rows`, `features_found_rows`, `features_found_pct` per watermark |
-| `music.gold_movers` | `VIEW` | `LEFT JOIN` where `prev_rank IS NOT NULL`: `rank_delta = prev_rank - rank`, `streams` |
+| `music.gold_movers` | `VIEW` | `LEFT JOIN`, all chart rows (new/re-entry kept, `prev_rank`/`rank_delta` NULL): `rank_delta = prev_rank - rank`, `streams`, raw `entry_status` (30/11, GQ-2 answered) |
 | `music.gold_mood_segments` | `VIEW` | `INNER JOIN dim_track WHERE features_found IS TRUE` (Python assigns `0.5` energy×valence labels) |
 | `music.pipeline_runs` | `TABLE` | **SPEC_V2 §19b:** PK `(dag_id, dag_run_id)`, `status`, `current_task`, redacted `error_message`, `summary jsonb` |
 | `music.ops_pipeline_health` | `VIEW` | **SPEC_V2 §19b:** per-watermark `bronze_payloads`, `bronze_runs`, `features_found_pct`, `silver_stale`, `bronze_age` |
@@ -474,7 +474,7 @@ CI: offline tests only.
 
 **Ask first**
 - Enabling `auth/v0` or kworb HTML scraping.
-- Adding cloud warehouse / Prefect / public dashboard.
+- Adding cloud warehouse / Prefect. (Public dashboard API: decided 30/11/2026; deploy still needs the read-only role and a ToS review first.)
 - Changing SPEC v2 Airflow Phase 0 locks (see [`SPEC_V2.md`](v2/SPEC_V2.md)).
 - Publishing dataset dumps.
 - Changing locked stack away from Charts + Web API + ReccoBeats.
@@ -561,6 +561,7 @@ CI: offline tests only.
 | 2026-11-19 | **Phase 1 docs:** Assumption #5 rewritten to Airflow lock; decision record [`DECISION_ORCHESTRATION_V2.md`](v2/DECISION_ORCHESTRATION_V2.md); C14/C17 + Stage 4 fidelity note updated. |
 | 2026-11-26 | **Orchestration v2 live + Ops §19b + Local Flask API:** Airflow DAG `spotify_weekly` (`bronze >> build_silver >> build_gold`) green on `2026-11-19`; Phase 5 schedule enabled (`0 9 * * 1` Mon 09:00 `Asia/Bangkok`, `catchup=False`, `max_active_runs=1`); **Q8a locked** (most recent Thursday before `data_interval_end`). Added `music.pipeline_runs` + `music.ops_pipeline_health` (`pipeline/ops.py`, 12 objects in schema `music`) and local read-only Flask Dashboard API (`spotify_pipeline.api`: `/api/health`, `/api/charts` over Silver). |
 | 2026-11-27 | **Spec & Architecture sync:** Updated main `SPEC.md` (status, commands, repo tree, Medallion/Airflow Mermaid, C17–C19 components, 12-object data model, relative paths, success criteria) and redrew [`architecture/version_2/music-pipeline-v2.1.drawio`](../../architecture/version_2/music-pipeline-v2.1.drawio) to match `SPEC_V2` as-built logic. |
+| 2026-11-30 | **Gold served + movers/mood extended:** `gold_movers` keeps new/re-entry rows with raw `entry_status` (`movers_count` unchanged = rows with `rank_delta`; `entry_status_counts` added to the `build_gold` ops summary); `analytics/{summary,movers,mood}` + `run --report` (stale-Silver warning) implemented; Flask Gold routes `/api/coverage\|movers\|mood\|mood/history`; weekly mood history computed on read (no snapshot; changes after backfill by design); mood cutover 0.5 locked; public API decided, deploy pending (`api_reader`, ToS). Coverage 80% WARN / 50% FAILED rule recorded, **not implemented**. Silver `previousRank <= 0` handling stays a Silver backlog item. |
 
 ---
 

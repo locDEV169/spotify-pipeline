@@ -2,7 +2,7 @@
 -- Python: spotify_pipeline.pipeline.gold.sql
 -- Placeholders (tokens only at real inject sites — never in comments): WHERE / BASE_JOIN / LIMIT
 -- Missing path composes Silver LEFT JOIN (do not duplicate BR-6 join body here).
--- G2 movers: VIEW already filters prev_rank IS NOT NULL (GQ-2); streams may be NULL (GQ-9).
+-- G2 movers: all chart rows (GQ-2 answered: new/re-entry included); streams may be NULL (GQ-9).
 -- G3 mood: VIEW INNER JOIN + features_found IS TRUE (intentional; not a BR-6 chart drop).
 -- G4 popularity: ad-hoc JOIN (no VIEW); Open Q2 / GQ-4 — often all-null on Dev Mode → skip in Python.
 
@@ -22,10 +22,11 @@ ORDER BY rank
 LIMIT /*__LIMIT__*/
 
 -- @@query: movers
--- VIEW music.gold_movers excludes prev_rank IS NULL (GQ-2 MVP — no new/re-entry).
+-- VIEW music.gold_movers keeps new/re-entry rows: prev_rank and rank_delta are NULL
+-- there; entry_status is the raw Charts value (never derived).
 SELECT chart_date, chart_type, country,
        track_id, track_name,
-       rank, prev_rank, rank_delta, streams
+       rank, prev_rank, rank_delta, streams, entry_status
 FROM music.gold_movers
 /*__WHERE__*/
 

@@ -28,7 +28,7 @@ ORDER BY
 LIMIT
     10;
 
--- Movers: prev_rank required; rank_delta = prev_rank - rank
+-- Movers: every chart row; rank_delta = prev_rank - rank (NULL for new/re-entry)
 SELECT
     count(*) AS movers,
     count(*) FILTER (
@@ -66,7 +66,7 @@ WHERE
     AND t.features_found IS NOT TRUE;
 
 -- Expect: bad_mood = 0
--- Movers chỉ có prev_rank
+-- Movers keep all chart rows: expect count = chart_rows of the watermark
 SELECT
     count(*)
 FROM

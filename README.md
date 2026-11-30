@@ -191,7 +191,7 @@ Reads **only** Silver (tables/VIEWs) — no HTTP, no Bronze re-parse. Formal SCD
 | Serving object | Role |
 |----------------|------|
 | VIEW `music.gold_feature_coverage` | Chart rows / features_found % (LEFT JOIN spirit) |
-| VIEW `music.gold_movers` | `rank_delta` where `prev_rank IS NOT NULL` (no new/re-entry taxonomy yet) |
+| VIEW `music.gold_movers` | All chart rows: `rank_delta = prev_rank - rank` (NULL for new/re-entry) + raw `entry_status` passthrough |
 | VIEW `music.gold_mood_segments` | energy/valence when `features_found=true` (INNER JOIN — intentional; ≠ BR-6 drop) |
 | VIEW `music.gold_rank_features` | rank + 9 audio features per week, `features_found=true` only (raw pairs, no stats; SPEC_V2 §19c) |
 | Runtime SQL | [`docs/sql/gold/gold_queries.sql`](docs/sql/gold/gold_queries.sql) · smoke [`gold_check.sql`](docs/sql/gold/gold_check.sql) |
@@ -348,6 +348,18 @@ from this repo's `.env`; database credentials stay in the Python process.
 - `GET /api/health`: process health (does not probe the database).
 - `GET /api/charts`: latest weekly Global songs available in Silver.
 - `GET /api/charts?week=2026-11-12`: a specific available week.
+- Gold (all accept `?week=`; default newest week; unknown week 404):
+  `GET /api/coverage` (features coverage + missing top-N),
+  `GET /api/movers` (all chart rows, `previousRank`/`rankDelta` null for new/re-entry,
+  raw `entryStatus`, `entryStatusCounts`), `GET /api/mood` (counts + per-track mood
+  label only, with `chartRows`/`featuresFoundRows` denominators),
+  `GET /api/mood/history` (per-week mood counts, oldest first, computed on read so
+  weeks update after a backfill).
+- `GET /api/docs`: Swagger UI ("Try it out") loaded from a CDN; `GET /api/openapi.json`
+  is the spec (hand-written in `api/docs.py`; `tests/test_api_docs.py` fails if a route
+  is missing from it).
+- `python -m spotify_pipeline run --chart-date YYYY-MM-DD --report` prints the Gold
+  report after the Bronze run and warns when Silver is older than the latest Bronze.
 
 The chart response contains `week`, descending `weeks`, `tracks`, and `artists`.
 Tracks retain missing metadata/features with null metrics and `featuresFound=false`.

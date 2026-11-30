@@ -35,11 +35,15 @@ def run_cmd(
     offline: bool = typer.Option(
         False, "--offline", help="Use fixtures only (no live network)"
     ),
-    report: bool = typer.Option(False, "--report", help="Print Gold summary after run"),
+    report: bool = typer.Option(
+        False,
+        "--report",
+        help="Print the Gold report after the Bronze run (warns if Silver is stale)",
+    ),
 ) -> None:
     """Bronze Stage 4 cycle: ingest → extract once → Spotify ∥ ReccoBeats.
 
-    Silver/Gold/report still deferred. Offline fixtures not implemented yet.
+    Silver/Gold stay separate commands (Q5). Offline fixtures not implemented yet.
     """
     if offline:
         typer.secho(
@@ -48,12 +52,6 @@ def run_cmd(
             err=True,
         )
         raise typer.Exit(code=1)
-    if report:
-        typer.secho(
-            "WARN: --report ignored until Gold is implemented",
-            fg=typer.colors.YELLOW,
-            err=True,
-        )
 
     from spotify_pipeline.pipeline.run import RunError, run_bronze
     from spotify_pipeline.state.watermark import Watermark, WatermarkError
@@ -80,6 +78,15 @@ def run_cmd(
         f"reccobeats_inserted={rb.get('inserted')} "
         f"run_id={result['run_id']}"
     )
+    if report:
+        from spotify_pipeline.analytics.summary import render_report
+        from spotify_pipeline.pipeline.gold import GoldError
+
+        try:
+            typer.echo("\n".join(render_report(watermark)))
+        except GoldError as exc:
+            typer.secho(f"FAIL: {exc}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(code=1) from exc
 
 
 @app.command("ingest-charts")
