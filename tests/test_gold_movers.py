@@ -31,7 +31,7 @@ def test_gold_queries_sql_has_movers_section() -> None:
     assert "-- @@query: movers" in raw
     assert "FROM music.gold_movers" in raw
     assert "/*__WHERE__*/" in raw
-    assert "prev_rank IS NULL" in raw  # GQ-2 documented in comment
+    assert "entry_status" in raw  # new/re-entry rows kept, status passthrough
 
 
 def test_sql_movers_injects_watermark() -> None:
@@ -47,9 +47,11 @@ def test_query_movers_maps_delta_sign_and_null_streams() -> None:
     db = MagicMock()
     db.run.return_value = [
         # climbed: prev 5 → rank 2 → delta +3; streams NULL (public/v0)
-        (date(2026, 11, 12), "weekly_top_songs", "global", "up1", "Up Song", 2, 5, 3, None),
+        (date(2026, 11, 12), "weekly_top_songs", "global", "up1", "Up Song", 2, 5, 3, None, "MOVED_UP"),
         # fell: prev 2 → rank 5 → delta -3; streams present
-        (date(2026, 11, 12), "weekly_top_songs", "global", "dn1", None, 5, 2, -3, 1000),
+        (date(2026, 11, 12), "weekly_top_songs", "global", "dn1", None, 5, 2, -3, 1000, "MOVED_DOWN"),
+        # new entry: no prev_rank / delta. "NEW_ENTRY" is an ASSUMED value (not yet seen live).
+        (date(2026, 11, 12), "weekly_top_songs", "global", "nw1", "New", 7, None, None, None, "NEW_ENTRY"),
     ]
 
     with (
@@ -67,6 +69,7 @@ def test_query_movers_maps_delta_sign_and_null_streams() -> None:
             prev_rank=5,
             rank_delta=3,
             streams=None,
+            entry_status="MOVED_UP",
         ),
         MoverRow(
             track_id="dn1",
@@ -75,6 +78,16 @@ def test_query_movers_maps_delta_sign_and_null_streams() -> None:
             prev_rank=2,
             rank_delta=-3,
             streams=1000,
+            entry_status="MOVED_DOWN",
+        ),
+        MoverRow(
+            track_id="nw1",
+            track_name="New",
+            rank=7,
+            prev_rank=None,
+            rank_delta=None,
+            streams=None,
+            entry_status="NEW_ENTRY",
         ),
     ]
     # SPEC: rank_delta = prev_rank - rank

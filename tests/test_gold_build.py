@@ -46,7 +46,17 @@ def test_build_gold_one_pass_orchestrates_readers() -> None:
             prev_rank=2,
             rank_delta=1,
             streams=None,
-        )
+            entry_status="MOVED_UP",
+        ),
+        MoverRow(
+            track_id="t2",
+            track_name="B",
+            rank=3,
+            prev_rank=None,
+            rank_delta=None,
+            streams=None,
+            entry_status="NEW_ENTRY",  # assumed value, not yet seen live
+        ),
     ]
     mood = [
         MoodRow(
@@ -101,7 +111,8 @@ def test_build_gold_one_pass_orchestrates_readers() -> None:
     assert result.coverage is not None
     assert result.coverage.features_found_pct == 64.0
     assert result.missing_count == 3
-    assert result.movers_count == 1
+    assert result.movers_count == 1  # only rows with a rank_delta
+    assert result.entry_status_counts == {"MOVED_UP": 1, "NEW_ENTRY": 1}
     assert result.mood_count == 1
     assert result.popularity_skipped is True
     assert result.popularity_pairs == 0

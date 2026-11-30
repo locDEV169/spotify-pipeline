@@ -77,9 +77,10 @@ class MoverRow:
     track_id: str
     track_name: str | None
     rank: int
-    prev_rank: int
-    rank_delta: int
+    prev_rank: int | None  # NULL for new/re-entry rows
+    rank_delta: int | None
     streams: int | None
+    entry_status: str | None = None  # raw Charts value, passthrough
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,7 +252,8 @@ def query_movers(
 ) -> list[MoverRow]:
     """Read music.gold_movers for watermark; empty list if none.
 
-    VIEW excludes prev_rank IS NULL (GQ-2). streams may be NULL (GQ-9).
+    VIEW keeps new/re-entry rows (prev_rank / rank_delta NULL). streams may be
+    NULL (GQ-9).
     """
     settings = get_settings()
     try:
@@ -275,6 +277,7 @@ def query_movers(
             prev_rank,
             rank_delta,
             streams,
+            entry_status,
         ) in rows or []:
             out.append(
                 MoverRow(
@@ -283,9 +286,14 @@ def query_movers(
                         str(track_name) if track_name is not None else None
                     ),
                     rank=int(rank),
-                    prev_rank=int(prev_rank),
-                    rank_delta=int(rank_delta),
+                    prev_rank=int(prev_rank) if prev_rank is not None else None,
+                    rank_delta=(
+                        int(rank_delta) if rank_delta is not None else None
+                    ),
                     streams=int(streams) if streams is not None else None,
+                    entry_status=(
+                        str(entry_status) if entry_status is not None else None
+                    ),
                 )
             )
         return out

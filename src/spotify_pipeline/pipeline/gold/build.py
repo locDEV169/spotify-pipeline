@@ -9,9 +9,10 @@ Does not wire into `run` (GQ-8). Reads Silver only — no HTTP.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
+from spotify_pipeline.analytics.movers import entry_status_counts, movers_with_delta
 from spotify_pipeline.config import get_settings
 from spotify_pipeline.db.postgres import (
     PostgresConfigError,
@@ -39,12 +40,13 @@ class GoldBuildResult:
     watermark: tuple[str, str, str]
     coverage: FeatureCoverageResult | None
     missing_count: int
-    movers_count: int
+    movers_count: int  # rows with a rank_delta (new/re-entry rows excluded)
     mood_count: int
     popularity_skipped: bool
     popularity_pairs: int
     popularity_reason: str | None
     scd2_status: str = SCD2_STATUS
+    entry_status_counts: dict[str, int] = field(default_factory=dict)
 
 
 def build_gold(
@@ -74,12 +76,13 @@ def build_gold(
             watermark=watermark.as_tuple(),
             coverage=report.coverage,
             missing_count=len(report.missing),
-            movers_count=len(movers),
+            movers_count=movers_with_delta(movers),
             mood_count=len(mood),
             popularity_skipped=popularity.skipped,
             popularity_pairs=len(popularity.rows),
             popularity_reason=popularity.reason,
             scd2_status=SCD2_STATUS,
+            entry_status_counts=entry_status_counts(movers),
         )
     finally:
         if owns:

@@ -139,10 +139,10 @@ SELECT
     f.rank,
     f.prev_rank,
     (f.prev_rank - f.rank) AS rank_delta,
-    f.streams
+    f.streams,
+    f.entry_status
 FROM music.fact_chart AS f
-LEFT JOIN music.dim_track AS t ON t.track_id = f.track_id
-WHERE f.prev_rank IS NOT NULL;
+LEFT JOIN music.dim_track AS t ON t.track_id = f.track_id;
 
 CREATE OR REPLACE VIEW music.gold_mood_segments AS
 SELECT

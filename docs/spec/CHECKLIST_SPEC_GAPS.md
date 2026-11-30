@@ -217,7 +217,7 @@ Với từng D01–D12, chọn một rồi ghi Change log SPEC:
 - [x] **C-6** C11 Gold + coverage % → **§E G1–G6** (**done** 19/11; backfill/offline still open under D05)
 - [ ] **C-7** C12 backfill `features_found=false`
 - [x] **C-8** C14 `run` Bronze-only (extract once → SP → RB); `--offline` vẫn chưa
-- [ ] **C-9** C13 analytics `--report` (Nice)
+- [x] **C-9** C13 analytics `--report` (done 30/11)
 - [x] **C-10** Tests theo slice (LEFT JOIN / COALESCE W5; chunk 41 done; fixture offline still open)
 
 ---
@@ -457,11 +457,11 @@ When Silver coding starts (W1 kickoff): set B0 **D04 = code** (done in this pass
 | ID | Decision | Recommendation | Notes |
 |----|----------|----------------|-------|
 | **GQ-1** | Gold store shape | Keep existing **plain VIEWs**; query in Python | MATERIALIZED + REFRESH = Nice later |
-| **GQ-2** | Movers new / re-entry | **MVP = VIEW as-is** (`rank_delta` where `prev_rank IS NOT NULL`) | New/re-entry = Nice after Chubby Answer; don’t invent statuses |
-| **GQ-3** | Mood thresholds | Document energy×valence cutovers in **code comments** (SPEC) | e.g. 0.5/0.5 quadrants — Assumption until Chubby locks numbers |
+| **GQ-2** | Movers new / re-entry | **Answer (30/11): included.** VIEW keeps all chart rows; `prev_rank`/`rank_delta` NULL for new/re-entry; raw `entry_status` passthrough (observed live: `MOVED_UP`/`MOVED_DOWN`/`NO_CHANGE`; new/re-entry values not seen yet) | Don’t invent statuses |
+| **GQ-3** | Mood thresholds | **Locked (30/11): 0.5 / 0.5** quadrants (energy × valence, high = `>= 0.5`) | Labels computed in Python (`_mood_label`) |
 | **GQ-4** | Popularity vs features | **Null-safe skip** on current Dev Mode (Open Q2: popularity absent) | Optional stub query OK; no DDL required; never fail build |
 | **GQ-5** | SCD2 | **Answer (19/11): defer formal table** | Diagram-only until promoted; `SCD2_STATUS=deferred` in `gold.build` |
-| **GQ-6** | C13 analytics modules | Thin helpers inside `pipeline/gold.py` for CLI summary; leave `analytics/*` stubs until **C-9** | Avoid dual logic |
+| **GQ-6** | C13 analytics modules | **Answer (30/11): implement for real.** `analytics/*` = pure helpers over Gold reader rows (no SQL); `run --report` prints them | Avoid dual logic |
 | **GQ-7** | Watermark CLI args | Same as Silver: `chart_date` / `chart_type` / `country` | Mirror `build-silver` |
 | **GQ-8** | Wire `run` → Gold | **Do not** in this checklist | Same spirit as SQ-11; after G6 + optional offline |
 | **GQ-9** | Streams in movers output | Include column; treat as display-only when NULL | `public/v0` = all NULL |
