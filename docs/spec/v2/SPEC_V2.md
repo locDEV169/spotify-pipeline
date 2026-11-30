@@ -488,6 +488,16 @@ Observability only; **no gate**, the graph stays `bronze >> build_silver >> buil
 
 ---
 
+## 19c. Rank vs audio features (27/11/2026 — built)
+
+Replaces v1 "popularity vs features" (`track_popularity` is NULL on Dev Mode; the existing `popularity_*` code is kept unchanged).
+
+- **View `music.gold_rank_features`** — raw (rank, feature) pairs: `chart_date, chart_type, country, track_id, track_name, rank` + 9 numeric features (`acousticness … valence`, `loudness`, `tempo`). Same join and `features_found IS TRUE` filter as `gold_mood_segments` (different columns). Pure SQL, no statistics, no new task; `build_gold` is unchanged.
+- **Caveats for readers:** per-week grain only (do not pool weeks: the same track repeats). Only ~32–33 rows per week and the top ranks (1–6) have no features, so any correlation is weak evidence (n≈33 needs |ρ|≈0.35 for 5% significance; valence Spearman was −0.30 / −0.39 for 12/11 and 19/11). Rank every column before a Spearman (`rank() OVER`), and exclude NULLs.
+- Applied with `scripts/ddl/apply_music_ddl.py`; not consumed by the Flask API (which reads Silver).
+
+---
+
 ## 20. Changelog
 
 | Date | Change |
