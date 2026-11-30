@@ -1,0 +1,822 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Spotify Pipeline API",
+    "version": "1.0.0",
+    "description": "Read-only API over Silver and Gold (schema `music`). Gold mood is exposed as labels only, never raw audio features. Requests do not run pipeline stages. This local demo has no authentication. Example data is synthetic; available weeks depend on your database."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "This Flask server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Service"
+    },
+    {
+      "name": "Silver",
+      "description": "Weekly chart rows joined with metadata and audio features."
+    },
+    {
+      "name": "Gold",
+      "description": "Derived views. These return 404 when storage has no chart yet."
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["Service"],
+        "operationId": "getHealth",
+        "summary": "Check process health",
+        "description": "Does not probe the database. The dashboard has a separate health endpoint on its own server.",
+        "responses": {
+          "200": {
+            "description": "The pipeline API process is running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "ok",
+                  "service": "spotify-pipeline"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/charts": {
+      "get": {
+        "tags": ["Silver"],
+        "operationId": "getChart",
+        "summary": "Read a weekly Global song chart",
+        "description": "Omit week to select the latest available week. Missing metadata/audio features never remove chart rows. An empty database returns 200 with week=null and empty arrays when no week is requested.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Week"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Selected chart, or empty storage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartData"
+                },
+                "examples": {
+                  "chart": {
+                    "summary": "Chart with available and missing audio features",
+                    "value": {
+                      "week": "2026-11-12",
+                      "weeks": ["2026-11-12", "2026-11-05"],
+                      "tracks": [
+                        {
+                          "id": "demo-track-1",
+                          "name": "Example song",
+                          "artist": "Artist A, Artist B",
+                          "rank": 1,
+                          "previousRank": 2,
+                          "featuresFound": true,
+                          "energy": 0,
+                          "danceability": 0.8,
+                          "valence": null,
+                          "tempo": 100
+                        },
+                        {
+                          "id": "demo-track-2",
+                          "name": "Another song",
+                          "artist": "Artist A",
+                          "rank": 2,
+                          "previousRank": null,
+                          "featuresFound": false,
+                          "energy": null,
+                          "danceability": null,
+                          "valence": null,
+                          "tempo": null
+                        }
+                      ],
+                      "artists": [
+                        {
+                          "artist": "Artist A",
+                          "tracks": 2,
+                          "bestRank": 1
+                        },
+                        {
+                          "artist": "Artist B",
+                          "tracks": 1,
+                          "bestRank": 1
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "Empty storage, no week requested",
+                    "value": {
+                      "week": null,
+                      "weeks": [],
+                      "tracks": [],
+                      "artists": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadWeek"
+          },
+          "404": {
+            "description": "The requested week has no chart in Silver, including when storage is empty.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "No chart available for this week"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/coverage": {
+      "get": {
+        "tags": ["Gold"],
+        "operationId": "getCoverage",
+        "summary": "Read audio-feature coverage for a week",
+        "description": "Counts chart rows with ReccoBeats features and lists the top ranks still missing them.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Week"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Coverage for the selected week.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Coverage"
+                },
+                "example": {
+                  "week": "2026-11-12",
+                  "weeks": ["2026-11-12", "2026-11-05"],
+                  "chartRows": 50,
+                  "featuresFoundRows": 48,
+                  "featuresFoundPct": 96.0,
+                  "missing": [
+                    {
+                      "rank": 7,
+                      "trackId": "demo-track-7",
+                      "trackName": "Example song"
+                    },
+                    {
+                      "rank": 31,
+                      "trackId": "demo-track-31",
+                      "trackName": null
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadWeek"
+          },
+          "404": {
+            "$ref": "#/components/responses/WeekNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/movers": {
+      "get": {
+        "tags": ["Gold"],
+        "operationId": "getMovers",
+        "summary": "Read rank changes for a week",
+        "description": "Returns every chart row, not only the biggest moves. entryStatus is passed through from Spotify Charts unchanged.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Week"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rank changes for the selected week.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Movers"
+                },
+                "example": {
+                  "week": "2026-11-12",
+                  "weeks": ["2026-11-12", "2026-11-05"],
+                  "entryStatusCounts": {
+                    "MOVED_UP": 1,
+                    "NEW_ENTRY": 1
+                  },
+                  "movers": [
+                    {
+                      "trackId": "demo-track-1",
+                      "trackName": "Example song",
+                      "rank": 1,
+                      "previousRank": 3,
+                      "rankDelta": 2,
+                      "entryStatus": "MOVED_UP"
+                    },
+                    {
+                      "trackId": "demo-track-2",
+                      "trackName": null,
+                      "rank": 2,
+                      "previousRank": null,
+                      "rankDelta": null,
+                      "entryStatus": "NEW_ENTRY"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadWeek"
+          },
+          "404": {
+            "$ref": "#/components/responses/WeekNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/mood": {
+      "get": {
+        "tags": ["Gold"],
+        "operationId": "getMood",
+        "summary": "Read mood labels for a week",
+        "description": "Only tracks with audio features get a label. Use chartRows and featuresFoundRows as denominators.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Week"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mood labels for the selected week.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mood"
+                },
+                "example": {
+                  "week": "2026-11-12",
+                  "weeks": ["2026-11-12", "2026-11-05"],
+                  "chartRows": 50,
+                  "featuresFoundRows": 2,
+                  "counts": {
+                    "energetic": 1,
+                    "tense": 0,
+                    "chill": 1,
+                    "sad": 0,
+                    "unknown": 0
+                  },
+                  "tracks": [
+                    {
+                      "trackId": "demo-track-1",
+                      "trackName": "Example song",
+                      "mood": "energetic"
+                    },
+                    {
+                      "trackId": "demo-track-2",
+                      "trackName": null,
+                      "mood": "chill"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadWeek"
+          },
+          "404": {
+            "$ref": "#/components/responses/WeekNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/api/mood/history": {
+      "get": {
+        "tags": ["Gold"],
+        "operationId": "getMoodHistory",
+        "summary": "Read mood counts for every week",
+        "description": "Oldest week first. Computed on read, so a backfilled week shows up on the next request. Returns 404 when storage has no chart yet.",
+        "responses": {
+          "200": {
+            "description": "Mood counts per available week.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodHistory"
+                },
+                "example": {
+                  "weeks": [
+                    {
+                      "week": "2026-11-05",
+                      "chartRows": 50,
+                      "featuresFoundRows": 30,
+                      "counts": {
+                        "energetic": 8,
+                        "tense": 12,
+                        "chill": 5,
+                        "sad": 5,
+                        "unknown": 0
+                      }
+                    },
+                    {
+                      "week": "2026-11-12",
+                      "chartRows": 50,
+                      "featuresFoundRows": 32,
+                      "counts": {
+                        "energetic": 8,
+                        "tense": 16,
+                        "chill": 4,
+                        "sad": 4,
+                        "unknown": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/WeekNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Week": {
+        "name": "week",
+        "in": "query",
+        "required": false,
+        "description": "Chart date in YYYY-MM-DD form, for example 2026-11-12. Leave empty for the latest week. An invalid date returns 400; a valid date with no chart in Silver returns 404.",
+        "schema": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    },
+    "responses": {
+      "BadWeek": {
+        "description": "week is not a valid YYYY-MM-DD calendar date (for example 2026-02-30).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "week must be a valid YYYY-MM-DD date"
+            }
+          }
+        }
+      },
+      "WeekNotFound": {
+        "description": "The requested week has no chart in Silver, or storage has no chart yet.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "No chart available for this week"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Data could not be read (for example a database connection failure). Connection details are not exposed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Data is unavailable. Check the backend database connection."
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": ["status", "service"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ok"]
+          },
+          "service": {
+            "type": "string",
+            "enum": ["spotify-pipeline"]
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Safe, user-facing message."
+          }
+        }
+      },
+      "Week": {
+        "type": "string",
+        "format": "date",
+        "description": "Selected chart week; always one of weeks."
+      },
+      "Weeks": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "date"
+        },
+        "description": "Available weeks, newest first."
+      },
+      "Rank": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "PreviousRank": {
+        "type": "integer",
+        "minimum": 1,
+        "nullable": true,
+        "description": "Null means the previous rank is unknown; it does not establish a new entry."
+      },
+      "Count": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "ChartData": {
+        "type": "object",
+        "required": ["week", "weeks", "tracks", "artists"],
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "Selected week; latest available when omitted in the request. Null when storage is empty. A non-null value belongs to weeks."
+          },
+          "weeks": {
+            "$ref": "#/components/schemas/Weeks"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            },
+            "description": "Tracks ordered by rank, then track ID."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartArtist"
+            },
+            "description": "One entry per artist ID, including collaborators. Sorted by bestRank ascending, tracks descending, then name. Artist IDs are not returned; names can repeat."
+          }
+        }
+      },
+      "Track": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "artist",
+          "rank",
+          "previousRank",
+          "featuresFound",
+          "energy",
+          "danceability",
+          "valence",
+          "tempo"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Spotify track ID."
+          },
+          "name": {
+            "type": "string",
+            "description": "Unknown track when metadata is missing."
+          },
+          "artist": {
+            "type": "string",
+            "description": "Collaborator names joined with comma-space; Unknown artist when missing."
+          },
+          "rank": {
+            "$ref": "#/components/schemas/Rank"
+          },
+          "previousRank": {
+            "$ref": "#/components/schemas/PreviousRank"
+          },
+          "featuresFound": {
+            "type": "boolean",
+            "description": "ReccoBeats features availability. False forces all four metrics to null. True still allows individual null metrics."
+          },
+          "energy": {
+            "$ref": "#/components/schemas/UnitMetric"
+          },
+          "danceability": {
+            "$ref": "#/components/schemas/UnitMetric"
+          },
+          "valence": {
+            "$ref": "#/components/schemas/UnitMetric"
+          },
+          "tempo": {
+            "type": "number",
+            "minimum": 0,
+            "nullable": true,
+            "description": "ReccoBeats tempo in BPM, or null when unavailable."
+          }
+        }
+      },
+      "UnitMetric": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1,
+        "nullable": true,
+        "description": "ReccoBeats metric between 0 and 1, or null when unavailable. Zero is a valid value."
+      },
+      "ChartArtist": {
+        "type": "object",
+        "required": ["artist", "tracks", "bestRank"],
+        "properties": {
+          "artist": {
+            "type": "string"
+          },
+          "tracks": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of chart tracks involving this artist, including collaborations."
+          },
+          "bestRank": {
+            "$ref": "#/components/schemas/Rank"
+          }
+        }
+      },
+      "TrackName": {
+        "type": "string",
+        "nullable": true,
+        "description": "Null when Silver has no metadata for the track."
+      },
+      "Coverage": {
+        "type": "object",
+        "required": [
+          "week",
+          "weeks",
+          "chartRows",
+          "featuresFoundRows",
+          "featuresFoundPct",
+          "missing"
+        ],
+        "properties": {
+          "week": {
+            "$ref": "#/components/schemas/Week"
+          },
+          "weeks": {
+            "$ref": "#/components/schemas/Weeks"
+          },
+          "chartRows": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "featuresFoundRows": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "featuresFoundPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "nullable": true,
+            "description": "Percentage of chart rows with features, rounded to 2 decimals. Null when Gold has no coverage row for the week."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingFeature"
+            },
+            "description": "Up to 10 best-ranked chart rows without features, ordered by rank."
+          }
+        }
+      },
+      "MissingFeature": {
+        "type": "object",
+        "required": ["rank", "trackId", "trackName"],
+        "properties": {
+          "rank": {
+            "$ref": "#/components/schemas/Rank"
+          },
+          "trackId": {
+            "type": "string"
+          },
+          "trackName": {
+            "$ref": "#/components/schemas/TrackName"
+          }
+        }
+      },
+      "Movers": {
+        "type": "object",
+        "required": ["week", "weeks", "entryStatusCounts", "movers"],
+        "properties": {
+          "week": {
+            "$ref": "#/components/schemas/Week"
+          },
+          "weeks": {
+            "$ref": "#/components/schemas/Weeks"
+          },
+          "entryStatusCounts": {
+            "type": "object",
+            "description": "Rows per raw entryStatus. A missing status is counted under the string key \"null\".",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Count"
+            }
+          },
+          "movers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mover"
+            }
+          }
+        }
+      },
+      "Mover": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "trackName",
+          "rank",
+          "previousRank",
+          "rankDelta",
+          "entryStatus"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string"
+          },
+          "trackName": {
+            "$ref": "#/components/schemas/TrackName"
+          },
+          "rank": {
+            "$ref": "#/components/schemas/Rank"
+          },
+          "previousRank": {
+            "$ref": "#/components/schemas/PreviousRank"
+          },
+          "rankDelta": {
+            "type": "integer",
+            "nullable": true,
+            "description": "previousRank minus rank: positive means the track moved up. Null when previousRank is null."
+          },
+          "entryStatus": {
+            "type": "string",
+            "nullable": true,
+            "description": "Raw Spotify Charts value, for example MOVED_UP or NEW_ENTRY. Not normalised."
+          }
+        }
+      },
+      "MoodLabel": {
+        "type": "string",
+        "enum": ["energetic", "tense", "chill", "sad", "unknown"]
+      },
+      "MoodCounts": {
+        "type": "object",
+        "description": "Tracks per mood label. Every label is present, 0 when empty.",
+        "required": ["energetic", "tense", "chill", "sad", "unknown"],
+        "properties": {
+          "energetic": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "tense": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "chill": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "sad": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "unknown": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Mood": {
+        "type": "object",
+        "required": [
+          "week",
+          "weeks",
+          "chartRows",
+          "featuresFoundRows",
+          "counts",
+          "tracks"
+        ],
+        "properties": {
+          "week": {
+            "$ref": "#/components/schemas/Week"
+          },
+          "weeks": {
+            "$ref": "#/components/schemas/Weeks"
+          },
+          "chartRows": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "featuresFoundRows": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MoodCounts"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoodTrack"
+            }
+          }
+        }
+      },
+      "MoodTrack": {
+        "type": "object",
+        "required": ["trackId", "trackName", "mood"],
+        "properties": {
+          "trackId": {
+            "type": "string"
+          },
+          "trackName": {
+            "$ref": "#/components/schemas/TrackName"
+          },
+          "mood": {
+            "$ref": "#/components/schemas/MoodLabel"
+          }
+        }
+      },
+      "MoodHistory": {
+        "type": "object",
+        "required": ["weeks"],
+        "properties": {
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoodWeek"
+            },
+            "description": "One entry per available week, oldest first."
+          }
+        }
+      },
+      "MoodWeek": {
+        "type": "object",
+        "required": ["week", "chartRows", "featuresFoundRows", "counts"],
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date"
+          },
+          "chartRows": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "featuresFoundRows": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MoodCounts"
+          }
+        }
+      }
+    }
+  }
+}

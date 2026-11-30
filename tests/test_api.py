@@ -32,17 +32,21 @@ def client():
     return app.test_client()
 
 
-def test_health_without_database(client):
-    assert client.get('/api/health').json['status'] == 'ok'
+def test_health_without_database(client, contract):
+    response = client.get('/api/health')
+    assert response.json['status'] == 'ok'
+    contract('/api/health', response)
 
 
 @pytest.mark.parametrize('week', ['nope', '2026-02-30', '20261112', "2026-11-12' OR 1=1"])
-def test_invalid_week(client, week, monkeypatch):
+def test_invalid_week(client, week, monkeypatch, contract):
     monkeypatch.setattr(dashboard, 'connect_postgres', lambda: pytest.fail('must validate before DB'))
-    assert client.get('/api/charts', query_string={'week': week}).status_code == 400
+    response = client.get('/api/charts', query_string={'week': week})
+    assert response.status_code == 400
+    contract('/api/charts', response)
 
 
-def test_chart_preserves_missing_features_and_collaborating_artists(client, monkeypatch):
+def test_chart_preserves_missing_features_and_collaborating_artists(client, monkeypatch, contract):
     members = [{'id': 'a', 'name': 'A'}, {'id': 'b', 'name': 'B'}]
     conn = Connection([
         ('one', 'One', 1, None, False, .9, .8, .7, 100, members),
@@ -51,6 +55,7 @@ def test_chart_preserves_missing_features_and_collaborating_artists(client, monk
     monkeypatch.setattr(dashboard, 'connect_postgres', lambda: conn)
     response = client.get('/api/charts')
     assert response.status_code == 200
+    contract('/api/charts', response)
     data = response.json
     assert data['week'] == '2026-11-12'
     assert len(data['tracks']) == 2
@@ -67,27 +72,32 @@ def test_chart_preserves_missing_features_and_collaborating_artists(client, monk
     assert conn.closed
 
 
-def test_empty_database(client, monkeypatch):
+def test_empty_database(client, monkeypatch, contract):
     conn = Connection(dates=())
     monkeypatch.setattr(dashboard, 'connect_postgres', lambda: conn)
-    assert client.get('/api/charts').json == {'week': None, 'weeks': [], 'tracks': [], 'artists': []}
+    response = client.get('/api/charts')
+    assert response.json == {'week': None, 'weeks': [], 'tracks': [], 'artists': []}
+    contract('/api/charts', response)
     assert conn.closed
 
 
-def test_unavailable_week(client, monkeypatch):
+def test_unavailable_week(client, monkeypatch, contract):
     conn = Connection()
     monkeypatch.setattr(dashboard, 'connect_postgres', lambda: conn)
-    assert client.get('/api/charts?week=2026-11-05').status_code == 404
+    response = client.get('/api/charts?week=2026-11-05')
+    assert response.status_code == 404
+    contract('/api/charts', response)
     assert conn.closed
 
 
-def test_database_error_does_not_leak_details(client, monkeypatch):
+def test_database_error_does_not_leak_details(client, monkeypatch, contract):
     def fail(_):
         raise RuntimeError('secret database password')
     monkeypatch.setattr(dashboard, 'read_chart', fail)
     response = client.get('/api/charts')
     assert response.status_code == 503
     assert b'secret' not in response.data
+    contract('/api/charts', response)
 
 
 def test_query_failure_closes_connection(client, monkeypatch):

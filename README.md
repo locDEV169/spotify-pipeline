@@ -348,16 +348,15 @@ from this repo's `.env`; database credentials stay in the Python process.
 - `GET /api/health`: process health (does not probe the database).
 - `GET /api/charts`: latest weekly Global songs available in Silver.
 - `GET /api/charts?week=2026-11-12`: a specific available week.
-- Gold (all accept `?week=`; default newest week; unknown week 404):
+- Gold (all accept `?week=`; default newest week; unknown week or empty storage 404):
   `GET /api/coverage` (features coverage + missing top-N),
   `GET /api/movers` (all chart rows, `previousRank`/`rankDelta` null for new/re-entry,
   raw `entryStatus`, `entryStatusCounts`), `GET /api/mood` (counts + per-track mood
   label only, with `chartRows`/`featuresFoundRows` denominators),
   `GET /api/mood/history` (per-week mood counts, oldest first, computed on read so
   weeks update after a backfill).
-- `GET /api/docs`: Swagger UI ("Try it out") loaded from a CDN; `GET /api/openapi.json`
-  is the spec (hand-written in `api/docs.py`; `tests/test_api_docs.py` fails if a route
-  is missing from it).
+- `GET /api/docs`: Swagger UI ("Try it out") with local assets; `GET /api/openapi.json`
+  is the spec (hand-written in `api/openapi.json`; see [Swagger API docs](#swagger-api-docs)).
 - `python -m spotify_pipeline run --chart-date YYYY-MM-DD --report` prints the Gold
   report after the Bronze run and warns when Silver is older than the latest Bronze.
 
@@ -366,11 +365,36 @@ Tracks retain missing metadata/features with null metrics and `featuresFound=fal
 Artists are grouped by artist ID, including all collaborators. Null previous ranks
 are returned unchanged; they are not assumed to be new entries. No pipeline stages
 or database writes run during HTTP requests. Empty storage returns empty lists;
-invalid dates return 400, missing weeks 404, database failures 503.
+invalid dates return 400, missing weeks 404, database failures 503. Gold endpoints
+have no empty shape and return 404 until the first chart is loaded.
 
 The dashboard's TanStack Start server calls this API, so browser CORS configuration
 is not required. This local development API binds to loopback and has no public
 authentication layer. Use a production WSGI server and access controls before
 exposing it externally.
 
-Run API tests: `python -m pytest tests/test_api.py -q`.
+Run API tests: `python -m pytest tests/test_api.py tests/test_gold_api.py tests/test_api_docs.py -q`.
+
+### Swagger API docs
+
+With Flask running, open http://127.0.0.1:5001/api/docs to browse every endpoint.
+Expand `GET /api/charts`, choose **Try it out**, leave `week` blank for the latest
+chart (or enter an available date), then click **Execute**. This reads Silver;
+it does not run ingestion or enrichment. Swagger UI assets are served locally,
+so the docs do not require a CDN. Reading charts still requires the database.
+
+The OpenAPI 3.0.3 contract is served at `/api/openapi.json` from
+[`src/spotify_pipeline/api/openapi.json`](src/spotify_pipeline/api/openapi.json).
+Swagger calls the same Flask server, including when its port changes. No CORS
+setup or Spotify token is needed. Example chart data is synthetic.
+
+When changing an endpoint or response, update this contract alongside the code.
+For `GET /api/charts`, also update the dashboard's `types.ts` / `parse.ts` and its
+contract fixture (`tests/fixtures/chart-contract.ts`), which copies the examples above.
+
+Tests use a fake database and check that:
+
+- every route is documented, and the spec is valid OpenAPI 3.0;
+- every documented response has an example that matches its schema;
+- real responses (200/400/404/503) match the schema for their status;
+- only the Swagger UI files the page loads are served.
