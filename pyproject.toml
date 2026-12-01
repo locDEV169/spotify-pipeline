@@ -15,11 +15,14 @@ dependencies = [
   "supabase",
   "pg8000",
   "flask>=3.1,<4",
+  "flask-swagger-ui==5.36.0",
 ]
 
 [project.optional-dependencies]
 dev = [
   "pytest",
+  "openapi-spec-validator>=0.8,<0.9",
+  "openapi-schema-validator>=0.8,<0.9",
 ]
 
 [project.scripts]
@@ -27,6 +30,9 @@ spotify-pipeline = "spotify_pipeline.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"spotify_pipeline.api" = ["openapi.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

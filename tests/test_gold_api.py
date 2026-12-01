@@ -3,6 +3,7 @@
 from datetime import date
 
 import pytest
+from flask import request
 
 from spotify_pipeline.analytics import summary
 from spotify_pipeline.analytics.mood import mood_counts
@@ -57,9 +58,17 @@ def conn(monkeypatch):
 
 
 @pytest.fixture
-def client():
+def client(openapi_spec, contract):
+    """Test client that checks every documented response against the OpenAPI spec."""
     app = create_app()
     app.testing = True
+
+    @app.after_request
+    def validate_contract(response):
+        if request.path in openapi_spec["paths"] and response.status_code != 304:
+            contract(request.path, response)
+        return response
+
     return app.test_client()
 
 
@@ -71,6 +80,15 @@ GOLD_ROUTES = ["/api/coverage", "/api/movers", "/api/mood"]
 def test_invalid_week_never_opens_db(client, monkeypatch, route, week):
     monkeypatch.setattr(gold, "connect_postgres", lambda: pytest.fail("validate first"))
     assert client.get(route, query_string={"week": week}).status_code == 400
+
+
+@pytest.mark.parametrize("route", [*GOLD_ROUTES, "/api/mood/history"])
+def test_empty_storage_is_404(client, monkeypatch, route):
+    empty = Conn()
+    empty.run = lambda sql, **params: []
+    monkeypatch.setattr(gold, "connect_postgres", lambda: empty)
+    assert client.get(route).status_code == 404
+    assert empty.closed
 
 
 @pytest.mark.parametrize("route", GOLD_ROUTES)

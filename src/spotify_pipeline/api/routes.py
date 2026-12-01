@@ -1,14 +1,18 @@
 """HTTP routes, request validation and safe error responses."""
 
 from datetime import date
+from importlib.resources import files
 
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, abort, current_app, jsonify, request, send_from_directory
 
 from spotify_pipeline.api import docs
 from spotify_pipeline.pipeline.gold import dashboard as gold
 from spotify_pipeline.pipeline.silver import dashboard
 
 blueprint = Blueprint("api", __name__, url_prefix="/api")
+
+_SPEC_DIR = files("spotify_pipeline.api")
+_SWAGGER_DIR = files("flask_swagger_ui") / "dist"
 
 # Weekly data: a short shared cache is safe. ponytail: 5 min is a guess; tune
 # (or move to the CDN) once the public host is chosen.
@@ -74,16 +78,24 @@ def _weekly(read):
 
 @blueprint.get("/openapi.json")
 def openapi():
-    return jsonify(docs.OPENAPI)
+    return send_from_directory(_SPEC_DIR, "openapi.json")
 
 
 @blueprint.get("/docs")
+@blueprint.get("/docs/")
 def swagger_ui():
     return Response(
         docs.DOCS_HTML,
         mimetype="text/html",
         headers={"Content-Security-Policy": docs.DOCS_CSP},
     )
+
+
+@blueprint.get("/docs/<asset>")
+def swagger_asset(asset):
+    if asset not in docs.ASSETS:
+        abort(404)
+    return send_from_directory(_SWAGGER_DIR, asset)
 
 
 @blueprint.get("/health")
