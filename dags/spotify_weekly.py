@@ -5,9 +5,10 @@ Each task calls one library entrypoint for the same watermark; default trigger
 semantics (no soft-fail) — a failed upstream stops downstream. Silver/Gold are DB-only.
 
 Q7 stage 2: weekly schedule Mon 09:00 ``Asia/Bangkok`` (``catchup=False``,
-``max_active_runs=1``). Q8a (locked): a scheduled run derives ``chart_date`` =
-most recent Thursday before ``data_interval_end``. Manual runs pass
-``chart_date`` via conf/params; an explicit value always wins.
+``max_active_runs=1``). Q8a (locked): when ``chart_date`` is omitted/empty
+(scheduled or manual), it derives the most recent Thursday before
+``data_interval_end``. Passing an explicit ``chart_date`` via conf/params always
+wins.
 History is not back-filled: Charts ``public/v0`` only serves the live week, so
 weeks accumulate one scheduled run at a time.
 
@@ -34,8 +35,8 @@ def _watermark(context: dict[str, Any]):
     from spotify_pipeline.state.watermark import Watermark, chart_date_before
 
     params = context["params"]
-    chart_date = params["chart_date"]
-    if not chart_date and context["dag_run"].run_type == "scheduled":
+    chart_date = (params["chart_date"] or "").strip()
+    if not chart_date:
         run_end = context["data_interval_end"].in_timezone(context["dag"].timezone)
         chart_date = chart_date_before(run_end.date())
     return Watermark.parse(chart_date, params["chart_type"], params["country"])
