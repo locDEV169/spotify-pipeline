@@ -72,7 +72,7 @@ def client(openapi_spec, contract):
     return app.test_client()
 
 
-GOLD_ROUTES = ["/api/coverage", "/api/movers", "/api/mood"]
+GOLD_ROUTES = ["/api/coverage", "/api/movers", "/api/mood", "/api/tracks/history"]
 
 
 @pytest.mark.parametrize("route", GOLD_ROUTES)

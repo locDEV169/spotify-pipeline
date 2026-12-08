@@ -6,9 +6,9 @@ semantics (no soft-fail) — a failed upstream stops downstream. Silver/Gold are
 
 Q7 stage 2: weekly schedule Mon 09:00 ``Asia/Bangkok`` (``catchup=False``,
 ``max_active_runs=1``). Q8a (locked): when ``chart_date`` is omitted/empty
-(scheduled or manual), it derives the most recent Thursday before
-``data_interval_end``. Passing an explicit ``chart_date`` via conf/params always
-wins.
+it derives the most recent Thursday before ``data_interval_end`` for scheduled
+runs, or the trigger's logical date for manual runs. Passing an explicit
+``chart_date`` via conf/params always wins.
 History is not back-filled: Charts ``public/v0`` only serves the live week, so
 weeks accumulate one scheduled run at a time.
 
@@ -37,7 +37,13 @@ def _watermark(context: dict[str, Any]):
     params = context["params"]
     chart_date = (params["chart_date"] or "").strip()
     if not chart_date:
-        run_end = context["data_interval_end"].in_timezone(context["dag"].timezone)
+        # Manual cron intervals end at the previous Monday, not the trigger time.
+        reference = (
+            context["logical_date"]
+            if context["dag_run"].run_type == "manual"
+            else context["data_interval_end"]
+        )
+        run_end = reference.in_timezone(context["dag"].timezone)
         chart_date = chart_date_before(run_end.date())
     return Watermark.parse(chart_date, params["chart_type"], params["country"])
 

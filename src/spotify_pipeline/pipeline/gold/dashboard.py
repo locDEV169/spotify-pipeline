@@ -121,3 +121,26 @@ def read_mood_history() -> dict:
                 }
             )
     return {"weeks": history}
+
+
+def read_track_history(week: str | None) -> dict:
+    sql = (_SQL_DIR / "dashboard_track_history.sql").read_text(encoding="utf-8")
+    with _session(week) as (conn, weeks, selected):
+        rows = conn.run(sql, week=selected)
+    return {
+        "week": selected,
+        "weeks": weeks,
+        "tracks": [
+            {
+                "trackId": track_id,
+                "trackName": track_name,
+                "rank": int(rank),
+                "bestRankInHistory": int(best_rank),
+                "weeksInHistory": int(count),
+                "firstSeenInHistory": str(first_seen),
+                "gapWeeks": int(gaps),
+                "hasReentry": gaps > 0,
+            }
+            for track_id, track_name, rank, best_rank, count, first_seen, gaps in rows
+        ],
+    }

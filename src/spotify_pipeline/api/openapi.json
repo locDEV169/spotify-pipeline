@@ -321,6 +321,66 @@
         }
       }
     },
+    "/api/tracks/history": {
+      "get": {
+        "tags": ["Gold"],
+        "operationId": "getTrackHistory",
+        "summary": "Read stored chart history for each track",
+        "description": "Tracks on the selected chart, ordered by rank. Statistics include only stored weekly Global song charts up to and including the selected week. Calendar weeks missing entirely from storage are not counted as gaps. weeks lists all available weeks, newest first. Earlier appearances outside storage are unknown.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Week"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "History of tracks on the selected chart.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackHistory"
+                },
+                "example": {
+                  "week": "2026-11-19",
+                  "weeks": ["2026-11-19", "2026-11-12", "2026-11-05"],
+                  "tracks": [
+                    {
+                      "trackId": "a",
+                      "trackName": "Up",
+                      "rank": 1,
+                      "bestRankInHistory": 1,
+                      "weeksInHistory": 2,
+                      "firstSeenInHistory": "2026-11-05",
+                      "gapWeeks": 1,
+                      "hasReentry": true
+                    },
+                    {
+                      "trackId": "b",
+                      "trackName": null,
+                      "rank": 2,
+                      "bestRankInHistory": 2,
+                      "weeksInHistory": 1,
+                      "firstSeenInHistory": "2026-11-19",
+                      "gapWeeks": 0,
+                      "hasReentry": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadWeek"
+          },
+          "404": {
+            "$ref": "#/components/responses/WeekNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/api/mood/history": {
       "get": {
         "tags": ["Gold"],
@@ -432,6 +492,69 @@
       }
     },
     "schemas": {
+      "TrackHistory": {
+        "type": "object",
+        "required": ["week", "weeks", "tracks"],
+        "properties": {
+          "week": {
+            "$ref": "#/components/schemas/Week"
+          },
+          "weeks": {
+            "$ref": "#/components/schemas/Weeks"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackHistoryRow"
+            }
+          }
+        }
+      },
+      "TrackHistoryRow": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "trackName",
+          "rank",
+          "bestRankInHistory",
+          "weeksInHistory",
+          "firstSeenInHistory",
+          "gapWeeks",
+          "hasReentry"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string"
+          },
+          "trackName": {
+            "type": "string",
+            "nullable": true
+          },
+          "rank": {
+            "$ref": "#/components/schemas/Rank"
+          },
+          "bestRankInHistory": {
+            "$ref": "#/components/schemas/Rank"
+          },
+          "weeksInHistory": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "firstSeenInHistory": {
+            "type": "string",
+            "format": "date"
+          },
+          "gapWeeks": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Stored weeks absent since first appearance, through the selected week."
+          },
+          "hasReentry": {
+            "type": "boolean",
+            "description": "True when gapWeeks is greater than zero."
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": ["status", "service"],

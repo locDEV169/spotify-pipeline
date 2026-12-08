@@ -128,3 +128,8 @@ def mood():
 @blueprint.get("/mood/history")
 def mood_history():
     return _respond(gold.read_mood_history)
+
+
+@blueprint.get("/tracks/history")
+def track_history():
+    return _weekly(gold.read_track_history)

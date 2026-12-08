@@ -348,6 +348,10 @@ from this repo's `.env`; database credentials stay in the Python process.
 - `GET /api/health`: process health (does not probe the database).
 - `GET /api/charts`: latest weekly Global songs available in Silver.
 - `GET /api/charts?week=2026-11-12`: a specific available week.
+- `GET /api/tracks/history?week=2026-11-19`: charted weeks, best rank, first stored appearance,
+  and re-entry gaps for tracks on that chart. Omit `week` for the latest chart. Statistics
+  stop at the selected week; gaps count only weeks present in storage, not missing calendar weeks.
+  Returns 404 for an unknown week or empty storage; never runs ingestion.
 - Gold (all accept `?week=`; default newest week; unknown week or empty storage 404):
   `GET /api/coverage` (features coverage + missing top-N),
   `GET /api/movers` (all chart rows, `previousRank`/`rankDelta` null for new/re-entry,
